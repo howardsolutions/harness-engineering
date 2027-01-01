@@ -20,7 +20,15 @@ It's `a common pattern` in distributed computing that allows components to commu
 
 ## `SHARED` FOLDER
 
-The shared folder defines all the events that will be `fired from the runtime` and `listened to by clients`. 
+The shared folder defines all the events that will be `fired from the runtime` and `listened to by clients`.
 
 This `centralized event definition` ensures consistent communication between the `distributed components` of the agent system.
 
+## BASIC AGENT LOOP HAS PRODUCTION PROBLEM
+
+A basic agent loop has several issues for production: 
+it's an uncontrolled while loop, 
+lacks error handling for failures, 
+has no approval layer for critical operations (like spending money), 
+and is probabilistic with no guarantees of consistent behavior. 
+It also lacks infrastructure for measuring and improving performance through evaluations.
