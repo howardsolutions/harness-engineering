@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { EventType, type Emit } from "@shared/events";
+import { SYSTEM_PROMPT } from "./system-prompt";
+import { streamText, type ModelMessage } from "ai";
+import { model } from "./model";
+import { tools } from "./tools";
 
 // This is the seam the whole course lives in.
 //
@@ -16,11 +20,51 @@ import { EventType, type Emit } from "@shared/events";
 //
 // Then you spend the rest of the day discovering everything this naive loop
 // gets wrong in production, and building the harness that fixes it.
+
+const MAX_STEPS = 10;
+
 export async function runAgent(opts: { input: string; emit: Emit }): Promise<void> {
   const { input, emit } = opts;
   const workflowId = randomUUID();
 
   emit({ type: EventType.WorkflowStarted, workflowId, input });
+
+  const messages: ModelMessage[] = [
+    {
+      role: "system",
+      content: SYSTEM_PROMPT,
+    },
+    {
+      role: "user",
+      content: input,
+    },
+  ];
+
+  let step = 0;
+  while (step < MAX_STEPS) {
+    const response = await streamText({
+      model,
+      messages,
+      tools,
+    });
+
+    for await (const chunk of response.fullStream) {
+      switch (chunk.type) {
+        case "text-delta":
+          emit({ type: EventType.ModelDelta, workflowId, text: chunk.text });
+          break;
+        case "tool-call":
+          emit({ type: EventType.ToolRequested, workflowId, toolCallId: chunk.toolCallId, name: chunk.toolName, args: chunk.input });
+          break;
+        case "tool-result":
+          emit({ type: EventType.ToolCompleted, workflowId, toolCallId: chunk.toolCallId, result: chunk.output });
+          break;
+        case "error":
+          emit({ type: EventType.WorkflowFailed, workflowId, error: String(chunk.error) });
+          break;
+      }
+    }
+  }
 
   emit({
     type: EventType.Log,
